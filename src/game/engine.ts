@@ -56,10 +56,10 @@ export function createVillager(index: number): Villager {
     exp: 0,
     hp: 36,
     job: 'farm',
-    x: 58 + index * 14,
-    y: 118,
-    tx: 58 + index * 14,
-    ty: 118,
+    x: 96 + index * 18,
+    y: 132,
+    tx: 96 + index * 18,
+    ty: 132,
     facing: 1,
     phase: 'walk',
     workT: 0,
@@ -264,13 +264,13 @@ function addToBag(state: GameState, v: Villager, defId: string, qty: number): vo
 }
 
 export function jobTarget(state: GameState, v: Villager): { x: number; y: number } {
-  if (v.resting) return { x: 88, y: 112 }
-  if (v.job === 'farm') return { x: 52 + v.look * 16, y: 120 }
-  if (v.job === 'mine') return { x: 48 + v.look * 28, y: 118 }
-  if (v.job === 'chop') return { x: 36 + v.look * 18, y: 108 }
+  if (v.resting) return { x: 128, y: 122 }
+  if (v.job === 'farm') return { x: 86 + v.look * 22, y: 136 }
+  if (v.job === 'mine') return { x: 72 + v.look * 42, y: 142 }
+  if (v.job === 'chop') return { x: 52 + v.look * 26, y: 130 }
   const m = state.monsters[0]
-  if (m) return { x: m.x - 10, y: m.y + 4 }
-  return { x: 118, y: 122 }
+  if (m) return { x: m.x - 14, y: m.y + 6 }
+  return { x: 168, y: 136 }
 }
 
 function spawnMonster(state: GameState): void {
@@ -287,8 +287,8 @@ function spawnMonster(state: GameState): void {
     kind,
     hp,
     maxHp: hp,
-    x: 122 + Math.random() * 22,
-    y: 112 + Math.random() * 16,
+    x: 176 + Math.random() * 28,
+    y: 124 + Math.random() * 16,
     anim: 0,
     hitT: 0,
   })
@@ -313,6 +313,7 @@ function killMonster(state: GameState, v: Villager, m: Monster): void {
   const info = MONSTERS[m.kind]
   state.coins += info.coins + state.buildings.tower
   gainExp(state, v, info.exp)
+  addPopup(state, v.x, v.y - 18, `+${info.exp} EXP`, 'bonus', undefined, 'forest')
   addToBag(state, v, info.mat, 1)
   const mat = ITEMS[info.mat]
   addPopup(state, m.x, m.y - 10, `+1 ${mat.name}`, 'loot', mat.icon, 'forest')
@@ -364,8 +365,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
 
   if (v.job === 'fight' && !v.resting && v.hp < stats.maxHp * 0.22) {
     v.resting = true
-    v.x = 88
-    v.y = 118
+    v.x = 128
+    v.y = 128
     logCombat(state, `${v.name} 體力不足，回營火休息`)
   }
   if (v.resting) {
@@ -378,8 +379,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
       v.resting = false
       addPopup(state, v.x, v.y - 12, '休息完畢', 'heal', 'heart', 'island')
       if (v.job === 'fight') {
-        v.x = 110
-        v.y = 124
+        v.x = 168
+        v.y = 136
       }
     }
   } else {
@@ -413,6 +414,7 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
       const dmg = Math.max(1, stats.atk - MONSTERS[m.kind].def)
       m.hp -= dmg
       m.hitT = 0.18
+      addPopup(state, m.x, m.y - 8, `-${dmg}`, 'dmg', undefined, 'forest')
       burst(state, m.x + 4, m.y + 2, '#fff4c8', 4)
       const mdmg = Math.max(1, MONSTERS[m.kind].atk - stats.def)
       v.hp -= mdmg
@@ -481,7 +483,7 @@ export function setJob(state: GameState, id: string, job: Job): void {
   v.resting = false
   v.workT = 0
   const spawn =
-    job === 'farm' ? { x: 70, y: 124 } : job === 'mine' ? { x: 90, y: 130 } : { x: 70, y: 128 }
+    job === 'farm' ? { x: 110, y: 136 } : job === 'mine' ? { x: 120, y: 146 } : { x: 90, y: 134 }
   v.x = spawn.x
   v.y = spawn.y
   toast(state, `${v.name} 改為${job === 'chop' ? '砍樹' : job === 'mine' ? '挖礦' : job === 'farm' ? '種田' : '打怪'}`)
@@ -494,7 +496,7 @@ export function selectVillager(state: GameState, id: string): void {
 export function tapIsland(state: GameState, x: number, y: number, scene: SceneId): void {
   if (state.tapCd > 0) return
   state.tapCd = 0.35
-  const v = state.villagers.find((p) => sceneOf(p) === scene && dist(x, y, p.x + 6, p.y) < 14)
+  const v = state.villagers.find((p) => sceneOf(p) === scene && dist(x, y, p.x, p.y - 8) < 18)
   if (v) {
     const bonus = 1 + Math.floor(v.level / 2)
     if (v.job === 'chop') capAdd(state, 'wood', bonus)

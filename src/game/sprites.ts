@@ -26,7 +26,7 @@ export function blit(
 
 export const PAL = {
   o: '#2a1a12',
-  f: '#f3c7a0',
+  f: '#f6d0aa',
   d: '#d9a57c',
   e: '#1a120c',
   b: '#e89a8a',
@@ -34,135 +34,156 @@ export const PAL = {
 }
 
 export const VILLAGER_PALS: Palette[] = [
-  { ...PAL, h: '#6b3e22', H: '#8a5430', c: '#3f8f46', C: '#2f6e34', p: '#4a6a9a', k: '#5a3a22', s: '#c9a06a' },
-  { ...PAL, h: '#e6c15a', H: '#f0d78a', c: '#4f86d6', C: '#3564a8', p: '#dfe8f6', k: '#6a4a8a', s: '#c9a06a' },
-  { ...PAL, h: '#c9a06a', H: '#e0c08a', c: '#d9a441', C: '#b07a28', p: '#6b8f3a', k: '#7a4a22', s: '#e8d090' },
+  { ...PAL, h: '#6b3e22', H: '#8a5430', c: '#3f8f46', C: '#2a6a32', p: '#3f5f96', k: '#5a3a22', s: '#c9a06a' },
+  { ...PAL, h: '#e6c15a', H: '#f4dc96', c: '#4f86d6', C: '#2f5ea8', p: '#e8eef8', k: '#6a4a8a', s: '#c9a06a' },
+  { ...PAL, h: '#c9a06a', H: '#e8cc96', c: '#d9a441', C: '#a87428', p: '#5f8a38', k: '#7a4a22', s: '#f0dca0' },
 ]
 
 export const VILLAGER_IDLE = [
-  '.....hhhhhh.....',
-  '....hhHHHHhh....',
-  '...hhffffffhh...',
-  '...hffeffeffh...',
-  '...hffbbbbffh...',
-  '....ffffffff....',
-  '.....ffffff.....',
-  '....cccccccc....',
-  '...cCccccccCc...',
-  '...fcCccccCcf...',
-  '....cccccccc....',
-  '.....pp..pp.....',
-  '.....pp..pp.....',
-  '....kkk..kkk....',
+  '......oooooo......',
+  '.....ohhhhhho.....',
+  '....ohhHHHHhho....',
+  '...ohhffffffhho...',
+  '...ohffeffeffho...',
+  '...ohffbbbbffho...',
+  '....offffffffo....',
+  '.....offffffo.....',
+  '....occcccccco....',
+  '...ocCccccccCco...',
+  '...ofcCccccCcfo...',
+  '....occcccccco....',
+  '.....oppooppo.....',
+  '.....oppooppo.....',
+  '.....okko.okko....',
+  '......oo...oo.....',
 ]
 
 export const VILLAGER_WALK = [
-  '.....hhhhhh.....',
-  '....hhHHHHhh....',
-  '...hhffffffhh...',
-  '...hffeffeffh...',
-  '...hffbbbbffh...',
-  '....ffffffff....',
-  '.....ffffff.....',
-  '....cccccccc....',
-  '...cCccccccCc...',
-  '...fcCccccCcf...',
-  '....cccccccc....',
-  '....pp....pp....',
-  '...pp......pp...',
-  '..kkk......kkk..',
+  '......oooooo......',
+  '.....ohhhhhho.....',
+  '....ohhHHHHhho....',
+  '...ohhffffffhho...',
+  '...ohffeffeffho...',
+  '...ohffbbbbffho...',
+  '....offffffffo....',
+  '.....offffffo.....',
+  '....occcccccco....',
+  '...ocCccccccCco...',
+  '...ofcCccccCcfo...',
+  '....occcccccco....',
+  '....oppo..oppo....',
+  '...oppo....oppo...',
+  '...okko....okko...',
+  '....oo......oo....',
 ]
 
 export const VILLAGER_WORK = [
-  '.....hhhhhh.....',
-  '....hhHHHHhh....',
-  '...hhffffffhh...',
-  '...hffeffeffh...',
-  '...hffbbbbffh...',
-  '....ffffffff.aa.',
-  '.....ffffff.aAa.',
-  '....ccccccccaa..',
-  '...cCccccccCc...',
-  '...fcCccccCc....',
-  '....cccccccc....',
-  '.....pp..pp.....',
-  '.....pp..pp.....',
-  '....kkk..kkk....',
+  '......oooooo......',
+  '.....ohhhhhho.....',
+  '....ohhHHHHhho....',
+  '...ohhffffffhho...',
+  '...ohffeffeffho...',
+  '...ohffbbbbffho.a.',
+  '....offffffffo.aAo',
+  '.....offffffo.aAo.',
+  '....occccccccoaao.',
+  '...ocCccccccCco...',
+  '...ofcCccccCcfo...',
+  '....occcccccco....',
+  '.....oppooppo.....',
+  '.....oppooppo.....',
+  '.....okko.okko....',
+  '......oo...oo.....',
 ]
 
 export const HAT_STRAW = [
-  '.....ssssss.....',
-  '...ssssssssss...',
-  '..ssssssssssss..',
-  '.ssssssssssssss.',
+  '......ssssss......',
+  '....ssssssssss....',
+  '..ssssssssssssss..',
+  '.oooooooooooooooo.',
 ]
 
 export const SLIME = [
-  '....gggggg....',
-  '..ggGGGGGGgg..',
-  '.gGGggggggGGg.',
-  '.gGeggGGeggGg.',
-  'gGGggggggggGGg',
-  '.gGGGGGGGGGGg.',
-  '..gggggggggg..',
-  '...gg....gg...',
+  '.....oooooo.....',
+  '...ooggggggoo...',
+  '..ogGGGGGGGGgo..',
+  '.ogGGggggggGGgo.',
+  'ogGeggGGggGeggGo',
+  'ogGGggggggggGGgo',
+  '.ogGGGGGGGGGGgo.',
+  '..ooggggggggoo..',
+  '....ogg..ggo....',
+  '.....oo..oo.....',
 ]
 
 export const GOBLIN = [
-  '...wwwwwwww...',
-  '..wwWWWWWWww..',
-  '.wwWewwwweWww.',
-  '.wwwwwwwwwwww.',
-  '..wwwwwwwwww..',
-  '...gggggggg...',
-  '..gGGggggGGg..',
-  '..gg.gggg.gg..',
-  '..kk......kk..',
+  '....oooooooo....',
+  '...owwwwwwwwo...',
+  '..owwWWWWWWwwo..',
+  '.owwWewwwweWwwo.',
+  '.owwwwwwwwwwwwo.',
+  '..owwwwwwwwwwo..',
+  '...oggggggggo...',
+  '..ogGGggggGGgo..',
+  '..ogg.gggg.ggo.k',
+  '..okko....okkokk',
+  '...oo......oo.k.',
 ]
 
 export const SPRITE = [
-  '....y....y....',
-  '...yyyyyyyy...',
-  '..yyppppppyy..',
-  '.yypeppppepyy.',
-  '.yyppppppppyy.',
-  '..yyppppppyy..',
-  '...yy.yy.yy...',
-  '....p....p....',
+  '.....y....y.....',
+  '....yyyyyyyy....',
+  '...yyppppppyy...',
+  '..yyppppppppyy..',
+  '.yypeppppppepyy.',
+  '.yyppppwwppppyy.',
+  '..yyppppppppyy..',
+  '...yyppppppyy...',
+  '....yy.yy.yy....',
+  '.....p....p.....',
 ]
 
 export const TREE = [
-  '......gg......',
-  '....ggGGgg....',
-  '...gGGGGGGg...',
-  '..gGGGGGGGGg..',
-  '.gGGGGGGGGGGg.',
-  '..gGGGGGGGGg..',
-  '...ggGGGGgg...',
-  '.....gGGg.....',
-  '......tt......',
-  '......tt......',
-  '.....tttt.....',
+  '........gg........',
+  '......ggGGgg......',
+  '.....gGGGGGGg.....',
+  '....gGGggGGGGg....',
+  '...gGGGGGGGGGGg...',
+  '..gGGgGGGGGGgGGg..',
+  '.gGGGGGGGGGGGGGGg.',
+  '..ggGGGGGGGGGGgg..',
+  '....gGGGGGGGGg....',
+  '...gGGgGGGGgGGg...',
+  '..gGGGGGGGGGGGGg..',
+  '...ggGGGGGGGGgg...',
+  '.....ggGGGGgg.....',
+  '.......gGGg.......',
+  '........tt........',
+  '........tt........',
+  '.......tttt.......',
+  '......tttttt......',
 ]
 
 export const ROCK = [
-  '...rrrrrr...',
-  '..rRRrrRRr..',
-  '.rRrrrrrrRr.',
-  '.rrrrRRrrrr.',
-  '..rrrrrrrr..',
+  '....oooooo....',
+  '..oorrrrrroo..',
+  '.orRRrrrrRRro.',
+  'orRrrrrRRrrrRo',
+  '.orrrrRRrrrrro',
+  '..oorrrrrroo..',
+  '....oooooo....',
 ]
 
 export const CROP = [
-  '.y..y.',
-  'gyggyg',
-  '.gGGg.',
-  '..gg..',
-  '..tt..',
+  '.y..y..y.',
+  'gyggyggyg',
+  '.gGGgGGg.',
+  '..ggggg..',
+  '..tt.tt..',
 ]
 
-export const FLOWER_P = ['.pp.', 'pPPp', '.pp.', '.gg.']
-export const FLOWER_W = ['.ww.', 'wWWw', '.ww.', '.gg.']
+export const FLOWER_P = ['.pp.', 'pPPp', '.pp.', '.gg.', '.gg.']
+export const FLOWER_W = ['.ww.', 'wWWw', '.ww.', '.gg.', '.gg.']
 
 export const HEART = ['.rr.rr.', 'rRRrRRr', 'rRRRRRr', '.rRRRr.', '..rRr..', '...r...']
 export const COIN = ['..yyyy..', '.yYYYYy.', 'yYYyyYYy', 'yYYyyYYy', '.yYYYYy.', '..yyyy..']
@@ -178,14 +199,28 @@ export const ICON_AXE = ['.wwwww...', 'wWWWWWw..', '.ww.aa...', '....aa...', '..
 export const ICON_PICK = ['wwwwwww..', '..aa.ww..', '..aa.....', '..aa.....', '..aa.....', '..aa.....']
 export const ICON_HOE = ['.wwwwww..', '.....aa..', '....aa...', '...aa....', '..aa.....', '.aa......']
 export const ICON_ARMOR = ['.cc..cc.', 'cCCCCCCc', '.cCCCCc.', '.cCCCCc.', '..cCCc..', '...cc...']
-export const ICON_MOON = ['...mmmm.', '..mmm...', '.mmm....', '.mmm....', '..mmm...', '...mmmm.']
+export const ICON_ISLAND = ['...gggg...', '..gGGGGg..', '.gGGGGGGg.', '..dddddd..', '...dddd...', '....dd....']
+export const ICON_MINE = ['..ssssss..', '.sSssssSs.', 'sSssSSssSs', '.ssssssss.', '..oooooo..', '...o..o...']
+export const ICON_FOREST = ['...gggg...', '..gGGGGg..', '.gGGGGGGg.', '...gGGg...', '....tt....', '...tttt...']
+export const ICON_GEAR = [
+  '....ss....',
+  '.s.sSSs.s.',
+  '.ssSSSSss.',
+  'sSSs..sSSs',
+  '.sS....Ss.',
+  'sSSs..sSSs',
+  '.ssSSSSss.',
+  '.s.sSSs.s.',
+  '....ss....',
+]
+export const ICON_SHOP = ['..yyyyyy..', '.yYYYYYYy.', 'yYyyyyyyYy', '.yyyyyyyy.', '..y....y..', '..yyyyyy..']
 
 export const PALS = {
-  slime: { g: '#5ecf62', G: '#3aa344', e: '#1a120c' },
-  goblin: { w: '#eef4ff', W: '#c9d6ee', g: '#7dbe6a', G: '#5a944c', e: '#1a120c', k: '#6a4a32' },
-  sprite: { y: '#f2e08a', p: '#b48cff', e: '#1a120c' },
+  slime: { o: '#1f4a24', g: '#5ecf62', G: '#3aa344', e: '#1a120c' },
+  goblin: { o: '#3a3428', w: '#eef4ff', W: '#c9d6ee', g: '#7dbe6a', G: '#5a944c', e: '#1a120c', k: '#6a4a32' },
+  sprite: { y: '#f2e08a', p: '#b48cff', w: '#fff6d0', e: '#1a120c' },
   tree: { g: '#3f9a45', G: '#2d7334', t: '#7a4a28' },
-  rock: { r: '#9aa0a8', R: '#c5cad0' },
+  rock: { o: '#3a322c', r: '#9aa0a8', R: '#c5cad0' },
   crop: { y: '#e8c84a', g: '#6aaa3a', G: '#4e8628', t: '#7a4a28' },
   flowerP: { p: '#e48ad0', P: '#c45aaa', g: '#4e8628' },
   flowerW: { w: '#fff4d8', W: '#f0dca0', g: '#4e8628' },
@@ -202,7 +237,11 @@ export const PALS = {
   pick: { w: '#c5ccd2', a: '#8a5a32' },
   hoe: { w: '#c5ccd2', a: '#8a5a32' },
   armor: { c: '#6a8ab0', C: '#9ab4d4' },
-  moon: { m: '#f0e2a8' },
+  island: { g: '#5aaa42', G: '#3f8a34', d: '#8a5a38' },
+  mine: { s: '#8d949c', S: '#c5ccd2', o: '#6a4a28' },
+  forest: { g: '#3f9a45', G: '#2d7334', t: '#7a4a28' },
+  gear: { s: '#c9a06a', S: '#f0d8a0' },
+  shop: { y: '#e0b03a', Y: '#ffe08a' },
   tool: { a: '#d0d6de', A: '#8a9098' },
 }
 
@@ -234,8 +273,16 @@ export function iconRows(icon: string): { rows: readonly string[]; pal: Palette 
       return { rows: COIN, pal: PALS.coin }
     case 'heart':
       return { rows: HEART, pal: PALS.heart }
-    case 'moon':
-      return { rows: ICON_MOON, pal: PALS.moon }
+    case 'island':
+      return { rows: ICON_ISLAND, pal: PALS.island }
+    case 'mine':
+      return { rows: ICON_MINE, pal: PALS.mine }
+    case 'forest':
+      return { rows: ICON_FOREST, pal: PALS.forest }
+    case 'gearset':
+      return { rows: ICON_GEAR, pal: PALS.gear }
+    case 'shop':
+      return { rows: ICON_SHOP, pal: PALS.shop }
     default:
       return { rows: ICON_CRYSTAL, pal: PALS.crystal }
   }

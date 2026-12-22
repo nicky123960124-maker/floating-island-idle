@@ -95,7 +95,7 @@ export interface Popup {
   y: number
   text: string
   icon?: string
-  kind: 'loot' | 'level' | 'bonus' | 'heal'
+  kind: 'loot' | 'level' | 'bonus' | 'heal' | 'dmg'
   life: number
   scene: SceneId
 }

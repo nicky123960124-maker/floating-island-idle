@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   BUILDINGS,
+  CANVAS_H,
+  CANVAS_W,
   ITEMS,
   JOBS,
   MAX_VILLAGERS,
@@ -42,6 +44,13 @@ import {
   villagerStats,
   withdrawItem,
 } from './game/engine'
+import {
+  getAudioSettings,
+  playSfx,
+  saveAudioSettings,
+  unlockAudio,
+  type AudioSettings,
+} from './game/audio'
 import { renderScene } from './game/render'
 import { loadGame, saveGame } from './game/save'
 import type { GameState, IslandSub, Job, SceneId, Slot, TabId } from './game/types'
@@ -49,11 +58,11 @@ import { PixelIcon, Portrait } from './ui/PixelBits'
 import './index.css'
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'island', label: '島嶼', icon: 'crop' },
-  { id: 'mine', label: '礦區', icon: 'stone' },
-  { id: 'forest', label: '森林', icon: 'wood' },
+  { id: 'island', label: '島嶼', icon: 'island' },
+  { id: 'mine', label: '礦區', icon: 'mine' },
+  { id: 'forest', label: '森林', icon: 'forest' },
   { id: 'gear', label: '裝備', icon: 'sword' },
-  { id: 'shop', label: '商城', icon: 'coin' },
+  { id: 'shop', label: '商城', icon: 'shop' },
 ]
 
 function sceneForTab(tab: TabId): SceneId | null {
@@ -81,6 +90,9 @@ export default function App() {
   const gameRef = useRef(boot)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<GameState>(() => snapshot(boot))
+  const [audio, setAudio] = useState<AudioSettings>(() => getAudioSettings())
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const seenPop = useRef(new Set<string>())
   const sync = () => setState(snapshot(gameRef.current))
   const scene = sceneForTab(state.tab)
 
@@ -103,7 +115,16 @@ export default function App() {
       ui += dt
       if (ui >= 0.1) {
         ui = 0
-        setState(snapshot(game))
+        const snap = snapshot(game)
+        for (const p of snap.popups) {
+          if (seenPop.current.has(p.id)) continue
+          seenPop.current.add(p.id)
+          if (p.kind === 'loot' || p.kind === 'bonus') playSfx('coin')
+          if (p.kind === 'level') playSfx('level')
+          if (p.kind === 'dmg') playSfx('hit')
+        }
+        if (seenPop.current.size > 80) seenPop.current.clear()
+        setState(snap)
       }
       raf = requestAnimationFrame(loop)
     }
@@ -126,9 +147,17 @@ export default function App() {
   }, [])
 
   const act = (fn: (s: GameState) => void) => {
+    void unlockAudio()
+    playSfx('tap')
     fn(gameRef.current)
     saveGame(gameRef.current)
     sync()
+  }
+
+  const updateAudio = (next: AudioSettings) => {
+    void unlockAudio()
+    saveAudioSettings(next)
+    setAudio(next)
   }
 
   const onCanvasTap = (ev: PointerEvent<HTMLCanvasElement>) => {
@@ -138,6 +167,7 @@ export default function App() {
     const rect = canvas.getBoundingClientRect()
     const x = ((ev.clientX - rect.left) / rect.width) * canvas.width
     const y = ((ev.clientY - rect.top) / rect.height) * canvas.height
+    void unlockAudio()
     act((s) => tapIsland(s, x, y, currentScene))
   }
 
@@ -147,7 +177,11 @@ export default function App() {
   const popCap = cottageCap(state.buildings.cottage)
 
   return (
-    <div className={`app ${state.lowKey ? 'night' : ''}`} data-lowkey={state.lowKey ? '1' : '0'}>
+    <div
+      className={`app ${state.lowKey ? 'night' : ''}`}
+      data-lowkey={state.lowKey ? '1' : '0'}
+      onPointerDown={() => { void unlockAudio() }}
+    >
       <header className="hud">
         <div className="res" data-testid="res-wood" title="木頭">
           <PixelIcon icon="wood" size={18} />
@@ -173,6 +207,18 @@ export default function App() {
         >
           ☾
         </button>
+        <button
+          className="moon"
+          data-testid="settings-open"
+          aria-label="設定"
+          onClick={() => {
+            void unlockAudio()
+            playSfx('tap')
+            setSettingsOpen(true)
+          }}
+        >
+          <PixelIcon icon="gearset" size={18} />
+        </button>
       </header>
 
       {scene && (
@@ -180,8 +226,8 @@ export default function App() {
           <canvas
             ref={canvasRef}
             className="pixel scene"
-            width={180}
-            height={196}
+            width={CANVAS_W}
+            height={CANVAS_H}
             data-testid="scene-canvas"
             onPointerDown={onCanvasTap}
           />
@@ -192,7 +238,7 @@ export default function App() {
                 <div
                   key={p.id}
                   className={`pop ${p.kind}`}
-                  style={{ left: `${(p.x / 180) * 100}%`, top: `${(p.y / 196) * 100}%` }}
+                  style={{ left: `${(p.x / CANVAS_W) * 100}%`, top: `${(p.y / CANVAS_H) * 100}%` }}
                 >
                   {p.icon && <PixelIcon icon={p.icon} size={12} />}
                   <span>{p.text}</span>
@@ -237,6 +283,58 @@ export default function App() {
       </nav>
 
       {state.toast && <div className="toast" data-testid="toast">{state.toast}</div>}
+
+      {settingsOpen && (
+        <div className="modal" data-testid="settings-modal">
+          <div className="card settings-card">
+            <h2>設定</h2>
+            <label className="set-row">
+              <span>背景音樂音量 {Math.round(audio.bgm * 100)}%</span>
+              <input
+                data-testid="bgm-slider"
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(audio.bgm * 100)}
+                onChange={(e) => updateAudio({ ...audio, bgm: Number(e.target.value) / 100 })}
+              />
+            </label>
+            <button
+              className="chip"
+              data-testid="bgm-mute"
+              onClick={() => updateAudio({ ...audio, bgmMute: !audio.bgmMute })}
+            >
+              {audio.bgmMute ? '取消靜音音樂' : '靜音音樂'}
+            </button>
+            <label className="set-row">
+              <span>遊戲音效音量 {Math.round(audio.sfx * 100)}%</span>
+              <input
+                data-testid="sfx-slider"
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(audio.sfx * 100)}
+                onChange={(e) => updateAudio({ ...audio, sfx: Number(e.target.value) / 100 })}
+              />
+            </label>
+            <button
+              className="chip"
+              data-testid="sfx-mute"
+              onClick={() => updateAudio({ ...audio, sfxMute: !audio.sfxMute })}
+            >
+              {audio.sfxMute ? '取消靜音音效' : '靜音音效'}
+            </button>
+            <button
+              className="chip"
+              data-testid="settings-lowkey"
+              onClick={() => act((s) => { s.lowKey = !s.lowKey })}
+            >
+              低調模式：{state.lowKey ? '開' : '關'}
+            </button>
+            <button className="btn" data-testid="settings-close" onClick={() => setSettingsOpen(false)}>關閉</button>
+          </div>
+        </div>
+      )}
 
       {state.offline && (
         <div className="modal" data-testid="offline-modal">
