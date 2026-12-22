@@ -11,8 +11,8 @@ import type {
 
 export const SAVE_KEY = 'floating-island-story-v1'
 export const MAX_VILLAGERS = 3
-export const CANVAS_W = 260
-export const CANVAS_H = 188
+export const CANVAS_W = 320
+export const CANVAS_H = 240
 export const AUDIO_KEY = 'floating-island-audio-v1'
 
 export const JOBS: { id: Job; name: string; hint: string }[] = [

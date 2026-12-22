@@ -58,11 +58,11 @@ export function loadGame(): GameState {
       state.selectedId = state.villagers[0].id
     }
     for (const v of state.villagers) {
-      if (v.x > 250 || v.y > 180 || v.x < 8 || v.y < 40) {
-        v.x = 110
-        v.y = 132
-        v.tx = 110
-        v.ty = 132
+      if (v.x > 310 || v.y > 230 || v.x < 8 || v.y < 40) {
+        v.x = 130
+        v.y = 146
+        v.tx = 130
+        v.ty = 146
       }
     }
     applyOffline(state)

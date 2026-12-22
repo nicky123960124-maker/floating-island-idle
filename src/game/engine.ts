@@ -56,10 +56,10 @@ export function createVillager(index: number): Villager {
     exp: 0,
     hp: 36,
     job: 'farm',
-    x: 96 + index * 18,
-    y: 132,
-    tx: 96 + index * 18,
-    ty: 132,
+    x: 118 + index * 22,
+    y: 148,
+    tx: 118 + index * 22,
+    ty: 148,
     facing: 1,
     phase: 'walk',
     workT: 0,
@@ -264,13 +264,13 @@ function addToBag(state: GameState, v: Villager, defId: string, qty: number): vo
 }
 
 export function jobTarget(state: GameState, v: Villager): { x: number; y: number } {
-  if (v.resting) return { x: 128, y: 122 }
-  if (v.job === 'farm') return { x: 86 + v.look * 22, y: 136 }
-  if (v.job === 'mine') return { x: 72 + v.look * 42, y: 142 }
-  if (v.job === 'chop') return { x: 52 + v.look * 26, y: 130 }
+  if (v.resting) return { x: 160, y: 136 }
+  if (v.job === 'farm') return { x: 88 + v.look * 24, y: 148 }
+  if (v.job === 'mine') return { x: 88 + v.look * 52, y: 178 }
+  if (v.job === 'chop') return { x: 68 + v.look * 28, y: 172 }
   const m = state.monsters[0]
-  if (m) return { x: m.x - 14, y: m.y + 6 }
-  return { x: 168, y: 136 }
+  if (m) return { x: m.x - 16, y: m.y + 8 }
+  return { x: 210, y: 176 }
 }
 
 function spawnMonster(state: GameState): void {
@@ -287,8 +287,8 @@ function spawnMonster(state: GameState): void {
     kind,
     hp,
     maxHp: hp,
-    x: 176 + Math.random() * 28,
-    y: 124 + Math.random() * 16,
+    x: 214 + Math.random() * 36,
+    y: 158 + Math.random() * 18,
     anim: 0,
     hitT: 0,
   })
@@ -365,8 +365,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
 
   if (v.job === 'fight' && !v.resting && v.hp < stats.maxHp * 0.22) {
     v.resting = true
-    v.x = 128
-    v.y = 128
+    v.x = 160
+    v.y = 136
     logCombat(state, `${v.name} 體力不足，回營火休息`)
   }
   if (v.resting) {
@@ -379,8 +379,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
       v.resting = false
       addPopup(state, v.x, v.y - 12, '休息完畢', 'heal', 'heart', 'island')
       if (v.job === 'fight') {
-        v.x = 168
-        v.y = 136
+        v.x = 210
+        v.y = 176
       }
     }
   } else {
@@ -483,7 +483,7 @@ export function setJob(state: GameState, id: string, job: Job): void {
   v.resting = false
   v.workT = 0
   const spawn =
-    job === 'farm' ? { x: 110, y: 136 } : job === 'mine' ? { x: 120, y: 146 } : { x: 90, y: 134 }
+    job === 'farm' ? { x: 120, y: 148 } : job === 'mine' ? { x: 150, y: 180 } : { x: 110, y: 174 }
   v.x = spawn.x
   v.y = spawn.y
   toast(state, `${v.name} 改為${job === 'chop' ? '砍樹' : job === 'mine' ? '挖礦' : job === 'farm' ? '種田' : '打怪'}`)
