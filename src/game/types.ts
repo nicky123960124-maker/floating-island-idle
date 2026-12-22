@@ -18,7 +18,8 @@ export type TechId =
   | 'refine'
   | 'backpack'
 export type MonsterKind = 'slime' | 'goblin' | 'sprite'
-export type TabId = 'island' | 'mine' | 'forest' | 'gear' | 'shop'
+export type TabId = 'island' | 'mine' | 'forest' | 'gear' | 'shop' | 'quests'
+export type PopupId = 'build' | 'gear' | 'quests' | 'shop'
 export type IslandSub = 'build' | 'tech' | 'expand'
 export type GearSub = 'pack' | 'forge'
 export type SceneId = 'island' | 'mine' | 'forest'
@@ -87,6 +88,26 @@ export interface Monster {
   y: number
   anim: number
   hitT: number
+  boss?: boolean
+}
+
+export interface Balloon {
+  x: number
+  y: number
+  vx: number
+  bob: number
+}
+
+export interface GameStats {
+  wood: number
+  stone: number
+  crops: number
+  monsters: number
+  bosses: number
+  crafted: number
+  upgrades: number
+  balloons: number
+  recruits: number
 }
 
 export interface Popup {
@@ -148,6 +169,14 @@ export interface GameState {
   combatLog: string[]
   boostWorkT: number
   boostAtkT: number
+  saveVersion: number
+  autoStoreOverflow: boolean
+  stats: GameStats
+  claimedQuests: string[]
+  forestKills: number
+  balloon: Balloon | null
+  balloonT: number
+  scene: SceneId
 }
 
 export interface ShopItem {

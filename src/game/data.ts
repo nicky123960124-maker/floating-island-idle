@@ -1,5 +1,6 @@
 import type {
   BuildingId,
+  GameStats,
   ItemDef,
   Job,
   MonsterKind,
@@ -11,9 +12,18 @@ import type {
 
 export const SAVE_KEY = 'floating-island-story-v1'
 export const MAX_VILLAGERS = 3
-export const CANVAS_W = 320
-export const CANVAS_H = 240
+export const CANVAS_W = 240
+export const CANVAS_H = 420
 export const AUDIO_KEY = 'floating-island-audio-v1'
+export const SAVE_VERSION = 4
+
+export const LAYOUT = {
+  farmY: 256,
+  restY: 244,
+  mineY: 318,
+  forestY: 308,
+  monsterY: 300,
+}
 
 export const JOBS: { id: Job; name: string; hint: string }[] = [
   { id: 'chop', name: '砍樹', hint: '採集木頭' },
@@ -358,6 +368,42 @@ export function expandCost(tier: number): { wood: number; stone: number; coins: 
 
 export function resourceCap(tier: number): number {
   return 240 + tier * 120
+}
+
+export const BOSSES: Record<
+  1 | 2 | 3,
+  { name: string; kind: MonsterKind; hp: number; atk: number; def: number; coins: number; exp: number }
+> = {
+  1: { name: '巨型史萊姆王', kind: 'slime', hp: 90, atk: 4, def: 1, coins: 28, exp: 40 },
+  2: { name: '哥布林酋長', kind: 'goblin', hp: 120, atk: 6, def: 2, coins: 40, exp: 56 },
+  3: { name: '星界巨靈', kind: 'sprite', hp: 150, atk: 7, def: 2, coins: 56, exp: 72 },
+}
+
+export interface QuestDef {
+  id: string
+  name: string
+  desc: string
+  stat: keyof GameStats
+  goal: number
+  coins: number
+  mats?: { defId: string; qty: number }[]
+}
+
+export const QUESTS: QuestDef[] = [
+  { id: 'q_wood', name: '初伐木材', desc: '累計採集木頭', stat: 'wood', goal: 30, coins: 20 },
+  { id: 'q_stone', name: '石料入庫', desc: '累計採集石頭', stat: 'stone', goal: 30, coins: 20 },
+  { id: 'q_crops', name: '第一籃收成', desc: '累計收成農作物', stat: 'crops', goal: 30, coins: 20 },
+  { id: 'q_hunt', name: '森林巡邏', desc: '打倒森林怪物', stat: 'monsters', goal: 5, coins: 30, mats: [{ defId: 'slime_gel', qty: 2 }] },
+  { id: 'q_boss', name: '頭目獵人', desc: '打倒森林小頭目', stat: 'bosses', goal: 1, coins: 60, mats: [{ defId: 'stardust_crystal', qty: 1 }] },
+  { id: 'q_craft', name: '工匠學徒', desc: '鍛造裝備', stat: 'crafted', goal: 1, coins: 25 },
+  { id: 'q_build', name: '島嶼建設', desc: '升級建築', stat: 'upgrades', goal: 3, coins: 30 },
+  { id: 'q_balloon', name: '天空禮物', desc: '戳破漂流氣球', stat: 'balloons', goal: 1, coins: 20 },
+  { id: 'q_recruit', name: '新夥伴', desc: '招募村民', stat: 'recruits', goal: 1, coins: 40 },
+  { id: 'q_hunt2', name: '森林守護', desc: '打倒更多怪物', stat: 'monsters', goal: 20, coins: 50, mats: [{ defId: 'goblin_fang', qty: 2 }] },
+]
+
+export function emptyStats(): GameStats {
+  return { wood: 0, stone: 0, crops: 0, monsters: 0, bosses: 0, crafted: 0, upgrades: 0, balloons: 0, recruits: 0 }
 }
 
 export const SHOP_ITEMS: ShopItem[] = [

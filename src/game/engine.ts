@@ -1,15 +1,20 @@
 import {
+  BOSSES,
   BUILDINGS,
   ITEMS,
+  LAYOUT,
   MAX_VILLAGERS,
   MONSTERS,
+  QUESTS,
   RECIPES,
+  SAVE_VERSION,
   SHOP_ITEMS,
   TECHS,
   VILLAGER_DEFS,
   backpackSize,
   buildingCost,
   cottageCap,
+  emptyStats,
   expandCost,
   expToNext,
   recruitCost,
@@ -56,10 +61,10 @@ export function createVillager(index: number): Villager {
     exp: 0,
     hp: 36,
     job: 'farm',
-    x: 118 + index * 22,
-    y: 148,
-    tx: 118 + index * 22,
-    ty: 148,
+    x: 78 + index * 22,
+    y: LAYOUT.farmY,
+    tx: 78 + index * 22,
+    ty: LAYOUT.farmY,
     facing: 1,
     phase: 'walk',
     workT: 0,
@@ -119,6 +124,14 @@ export function createNewGame(): GameState {
     combatLog: ['森林邊緣傳來史萊姆的彈跳聲。'],
     boostWorkT: 0,
     boostAtkT: 0,
+    saveVersion: SAVE_VERSION,
+    autoStoreOverflow: true,
+    stats: emptyStats(),
+    claimedQuests: [],
+    forestKills: 0,
+    balloon: null,
+    balloonT: 3.2,
+    scene: 'island',
   }
   state.villagers = [createVillager(0)]
   return state
@@ -257,25 +270,56 @@ function addToBag(state: GameState, v: Villager, defId: string, qty: number): vo
     v.backpack.push({ uid: nextUid(state), defId, qty })
     return
   }
+  if (def.kind === 'material' && !state.autoStoreOverflow) {
+    toast(state, `${v.name} 背包已滿，素材遺失了`)
+    addPopup(state, v.x, v.y - 14, '背包已滿', 'dmg', undefined, sceneOf(v))
+    return
+  }
   const exist = state.storage.find((i) => i.defId === defId && def.kind === 'material')
   if (exist) exist.qty += qty
   else state.storage.push({ uid: nextUid(state), defId, qty })
   toast(state, `${v.name} 背包已滿，素材已存入島嶼倉庫`)
+  addPopup(state, v.x, v.y - 16, '已存倉', 'loot', def.icon, sceneOf(v))
+  logCombat(state, `${v.name} 背包已滿，${def.name} 已存入島嶼倉庫`)
 }
 
 export function jobTarget(state: GameState, v: Villager): { x: number; y: number } {
-  if (v.resting) return { x: 160, y: 136 }
-  if (v.job === 'farm') return { x: 88 + v.look * 24, y: 148 }
-  if (v.job === 'mine') return { x: 88 + v.look * 52, y: 178 }
-  if (v.job === 'chop') return { x: 68 + v.look * 28, y: 172 }
+  if (v.resting) return { x: 120, y: LAYOUT.restY }
+  if (v.job === 'farm') return { x: 58 + v.look * 22, y: LAYOUT.farmY }
+  if (v.job === 'mine') return { x: 62 + v.look * 40, y: LAYOUT.mineY }
+  if (v.job === 'chop') return { x: 48 + v.look * 24, y: LAYOUT.forestY }
   const m = state.monsters[0]
-  if (m) return { x: m.x - 16, y: m.y + 8 }
-  return { x: 210, y: 176 }
+  if (m) return { x: m.x - 18, y: m.y + 10 }
+  return { x: 150, y: LAYOUT.forestY }
+}
+
+function spawnBoss(state: GameState): void {
+  const info = BOSSES[state.monsterTier]
+  const hp = info.hp + state.islandTier * 12
+  state.monsters = [{
+    id: `b${state.uid++}`,
+    kind: info.kind,
+    hp,
+    maxHp: hp,
+    x: 156,
+    y: LAYOUT.monsterY,
+    anim: 0,
+    hitT: 0,
+    boss: true,
+  }]
+  state.forestKills = 0
+  toast(state, `${info.name} 出現了！`)
+  logCombat(state, `${info.name} 降臨森林！`)
 }
 
 function spawnMonster(state: GameState): void {
   const fighters = state.villagers.filter((v) => v.job === 'fight' && !v.resting).length
   if (fighters <= 0) return
+  if (state.monsters.some((m) => m.boss)) return
+  if (state.forestKills >= 10) {
+    spawnBoss(state)
+    return
+  }
   if (state.monsters.length >= 1 + Math.min(2, state.islandTier)) return
   const cycle: MonsterKind[] =
     state.monsterTier >= 3 ? ['goblin', 'sprite', 'sprite'] : state.monsterTier === 2 ? ['slime', 'goblin', 'sprite'] : ['slime', 'goblin', 'sprite']
@@ -287,8 +331,8 @@ function spawnMonster(state: GameState): void {
     kind,
     hp,
     maxHp: hp,
-    x: 214 + Math.random() * 36,
-    y: 158 + Math.random() * 18,
+    x: 148 + Math.random() * 36,
+    y: LAYOUT.monsterY + Math.random() * 16,
     anim: 0,
     hitT: 0,
   })
@@ -310,9 +354,35 @@ function gainExp(state: GameState, v: Villager, amount: number): void {
 }
 
 function killMonster(state: GameState, v: Villager, m: Monster): void {
+  if (m.boss) {
+    const info = BOSSES[state.monsterTier]
+    const coins = (info.coins + state.buildings.tower) * 2
+    state.coins += coins
+    gainExp(state, v, info.exp + 12)
+    state.stats.bosses += 1
+    state.stats.monsters += 1
+    const drops: { defId: string; qty: number }[] = [
+      { defId: 'stardust_crystal', qty: 1 },
+      { defId: MONSTERS[m.kind].mat, qty: 1 },
+      { defId: state.monsterTier >= 2 ? 'goblin_fang' : 'slime_gel', qty: 1 },
+    ]
+    for (const drop of drops) addToBag(state, v, drop.defId, drop.qty)
+    addPopup(state, v.x, v.y - 18, `+${coins} 星光幣`, 'bonus', 'coin', 'forest')
+    addPopup(state, m.x, m.y - 16, '頭目倒下！', 'level', 'crystal', 'forest')
+    burst(state, m.x + 8, m.y, '#ffe08a', 18)
+    burst(state, m.x + 4, m.y - 6, '#c09cff', 12)
+    v.bubble = 'loot'
+    v.bubbleT = 1.8
+    logCombat(state, `${v.name} 打倒${info.name}，獲得雙倍星光幣與稀有素材`)
+    state.monsters = []
+    toast(state, `${info.name} 被打倒了！`)
+    return
+  }
   const info = MONSTERS[m.kind]
   state.coins += info.coins + state.buildings.tower
   gainExp(state, v, info.exp)
+  state.stats.monsters += 1
+  state.forestKills += 1
   addPopup(state, v.x, v.y - 18, `+${info.exp} EXP`, 'bonus', undefined, 'forest')
   addToBag(state, v, info.mat, 1)
   const mat = ITEMS[info.mat]
@@ -328,6 +398,7 @@ function killMonster(state: GameState, v: Villager, m: Monster): void {
     addPopup(state, m.x + 6, m.y - 18, ITEMS[defId].name, 'loot', ITEMS[defId].icon, 'forest')
   }
   state.monsters = state.monsters.filter((x) => x.id !== m.id)
+  if (state.forestKills >= 10) spawnBoss(state)
 }
 
 function workYield(state: GameState, v: Villager): void {
@@ -335,16 +406,19 @@ function workYield(state: GameState, v: Villager): void {
   if (v.job === 'chop') {
     const n = 2 + stats.gather + state.buildings.lumber + state.tech.woodlore + state.islandTier
     const got = capAdd(state, 'wood', n)
+    state.stats.wood += got
     addPopup(state, v.x, v.y - 12, `+${got} 木頭`, 'bonus', 'wood', 'forest')
     v.bubble = 'wood'
   } else if (v.job === 'mine') {
     const n = 2 + stats.gather + state.buildings.quarry + state.tech.mining + state.islandTier
     const got = capAdd(state, 'stone', n)
+    state.stats.stone += got
     addPopup(state, v.x, v.y - 12, `+${got} 石頭`, 'bonus', 'stone', 'mine')
     v.bubble = 'stone'
   } else if (v.job === 'farm') {
     const n = 2 + stats.gather + state.buildings.windmill + state.tech.harvest + state.islandTier
     const got = capAdd(state, 'crops', n)
+    state.stats.crops += got
     addPopup(state, v.x, v.y - 12, `+${got} 農作物`, 'bonus', 'crop', 'island')
     v.bubble = 'crop'
   }
@@ -365,8 +439,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
 
   if (v.job === 'fight' && !v.resting && v.hp < stats.maxHp * 0.22) {
     v.resting = true
-    v.x = 160
-    v.y = 136
+    v.x = 120
+    v.y = LAYOUT.restY
     logCombat(state, `${v.name} 體力不足，回營火休息`)
   }
   if (v.resting) {
@@ -379,8 +453,8 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
       v.resting = false
       addPopup(state, v.x, v.y - 12, '休息完畢', 'heal', 'heart', 'island')
       if (v.job === 'fight') {
-        v.x = 210
-        v.y = 176
+        v.x = 150
+        v.y = LAYOUT.forestY
       }
     }
   } else {
@@ -411,12 +485,13 @@ function tickVillager(state: GameState, v: Villager, dt: number): void {
     v.workT += dt * stats.work
     if (v.workT >= 0.7) {
       v.workT = 0
-      const dmg = Math.max(1, stats.atk - MONSTERS[m.kind].def)
+      const boss = m.boss ? BOSSES[state.monsterTier] : null
+      const dmg = Math.max(1, stats.atk - (boss ? boss.def : MONSTERS[m.kind].def))
       m.hp -= dmg
       m.hitT = 0.18
       addPopup(state, m.x, m.y - 8, `-${dmg}`, 'dmg', undefined, 'forest')
       burst(state, m.x + 4, m.y + 2, '#fff4c8', 4)
-      const mdmg = Math.max(1, MONSTERS[m.kind].atk - stats.def)
+      const mdmg = Math.max(1, (boss ? boss.atk : MONSTERS[m.kind].atk) - stats.def)
       v.hp -= mdmg
       if (m.hp <= 0) killMonster(state, v, m)
     }
@@ -453,6 +528,8 @@ export function tick(state: GameState, dt: number): void {
     state.coins += state.buildings.tower * 0.35 * clamped
   }
 
+  tickBalloon(state, clamped)
+
   for (const m of state.monsters) {
     m.anim += clamped
     m.hitT = Math.max(0, m.hitT - clamped)
@@ -483,7 +560,7 @@ export function setJob(state: GameState, id: string, job: Job): void {
   v.resting = false
   v.workT = 0
   const spawn =
-    job === 'farm' ? { x: 120, y: 148 } : job === 'mine' ? { x: 150, y: 180 } : { x: 110, y: 174 }
+    job === 'farm' ? { x: 90, y: LAYOUT.farmY } : job === 'mine' ? { x: 110, y: LAYOUT.mineY } : { x: 80, y: LAYOUT.forestY }
   v.x = spawn.x
   v.y = spawn.y
   toast(state, `${v.name} 改為${job === 'chop' ? '砍樹' : job === 'mine' ? '挖礦' : job === 'farm' ? '種田' : '打怪'}`)
@@ -496,6 +573,10 @@ export function selectVillager(state: GameState, id: string): void {
 export function tapIsland(state: GameState, x: number, y: number, scene: SceneId): void {
   if (state.tapCd > 0) return
   state.tapCd = 0.35
+  if (scene === 'island' && state.balloon && dist(x, y, state.balloon.x + 14, state.balloon.y + 18) < 24) {
+    popBalloon(state)
+    return
+  }
   const v = state.villagers.find((p) => sceneOf(p) === scene && dist(x, y, p.x, p.y - 8) < 18)
   if (v) {
     const bonus = 1 + Math.floor(v.level / 2)
@@ -508,18 +589,18 @@ export function tapIsland(state: GameState, x: number, y: number, scene: SceneId
     return
   }
   if (scene === 'mine') {
-    capAdd(state, 'stone', 1)
+    state.stats.stone += capAdd(state, 'stone', 1)
     addPopup(state, x, y, '+1 石頭', 'bonus', 'stone', scene)
     burst(state, x, y, '#c5ccd2', 6)
     return
   }
   if (scene === 'forest') {
-    capAdd(state, 'wood', 1)
+    state.stats.wood += capAdd(state, 'wood', 1)
     addPopup(state, x, y, '+1 木頭', 'bonus', 'wood', scene)
     burst(state, x, y, '#c49258', 6)
     return
   }
-  capAdd(state, 'crops', 1)
+  state.stats.crops += capAdd(state, 'crops', 1)
   addPopup(state, x, y, '+1 農作物', 'bonus', 'crop', scene)
   burst(state, x, y, '#e8c84a', 6)
 }
@@ -575,6 +656,7 @@ export function upgradeBuilding(state: GameState, id: BuildingId): boolean {
   state.stone -= cost.stone
   state.coins -= cost.coins
   state.buildings[id] = lv + 1
+  state.stats.upgrades += 1
   toast(state, `${meta.name} 升到 Lv.${lv + 1}`)
   burst(state, 90, 90, '#ffe08a', 10)
   return true
@@ -613,6 +695,7 @@ export function recruit(state: GameState): boolean {
   const v = createVillager(state.villagers.length)
   state.villagers.push(v)
   state.selectedId = v.id
+  state.stats.recruits += 1
   toast(state, `${v.name} 加入小島！`)
   return true
 }
@@ -666,6 +749,7 @@ export function craft(state: GameState, recipeId: string): boolean {
   state.stone -= cost.stone
   for (const m of recipe.mats) takeMat(v, state.storage, m.defId, m.qty)
   addToBag(state, v, recipe.resultId, 1)
+  state.stats.crafted += 1
   toast(state, `鍛造完成：${ITEMS[recipe.resultId].name}`)
   return true
 }
@@ -783,13 +867,19 @@ export function applyOffline(state: GameState, now = Date.now()): OfflineSummary
     const cycles = Math.floor((seconds / (v.job === 'farm' ? 2.6 : 2.0)) * stats.work)
     if (v.job === 'chop') {
       const n = cycles * (2 + stats.gather + state.buildings.lumber + state.tech.woodlore)
-      summary.wood += capAdd(state, 'wood', n)
+      const got = capAdd(state, 'wood', n)
+      summary.wood += got
+      state.stats.wood += got
     } else if (v.job === 'mine') {
       const n = cycles * (2 + stats.gather + state.buildings.quarry + state.tech.mining)
-      summary.stone += capAdd(state, 'stone', n)
+      const got = capAdd(state, 'stone', n)
+      summary.stone += got
+      state.stats.stone += got
     } else if (v.job === 'farm') {
       const n = cycles * (2 + stats.gather + state.buildings.windmill + state.tech.harvest)
-      summary.crops += capAdd(state, 'crops', n)
+      const got = capAdd(state, 'crops', n)
+      summary.crops += got
+      state.stats.crops += got
     } else {
       const kills = Math.max(1, Math.floor(cycles * 0.7))
       for (let i = 0; i < kills; i++) {
@@ -800,6 +890,7 @@ export function applyOffline(state: GameState, now = Date.now()): OfflineSummary
         gainExp(state, v, info.exp)
         summary.exp += info.exp
         addToBag(state, v, info.mat, 1)
+        state.stats.monsters += 1
         matCount[info.mat] = (matCount[info.mat] ?? 0) + 1
       }
       v.hp = villagerStats(state, v).maxHp
@@ -812,6 +903,145 @@ export function applyOffline(state: GameState, now = Date.now()): OfflineSummary
   state.offline = summary
   state.lastSave = now
   return summary
+}
+
+function tickBalloon(state: GameState, dt: number): void {
+  if (state.balloon) {
+    state.balloon.x += state.balloon.vx * dt
+    state.balloon.bob += dt
+    state.balloon.y = 78 + Math.sin(state.balloon.bob * 1.6) * 6
+    if (state.balloon.x > 250 || state.balloon.x < -40) {
+      state.balloon = null
+      state.balloonT = 25 + Math.random() * 20
+    }
+    return
+  }
+  state.balloonT -= dt
+  if (state.balloonT <= 0) {
+    const fromLeft = Math.random() < 0.5
+    state.balloon = {
+      x: fromLeft ? -28 : 248,
+      y: 78,
+      vx: fromLeft ? 16 : -16,
+      bob: 0,
+    }
+  }
+}
+
+function popBalloon(state: GameState): void {
+  const b = state.balloon
+  if (!b) return
+  state.balloon = null
+  state.balloonT = 25 + Math.random() * 20
+  state.stats.balloons += 1
+  burst(state, b.x + 14, b.y + 16, '#ffe08a', 16)
+  burst(state, b.x + 10, b.y + 10, '#f0a0d0', 10)
+  const roll = Math.random()
+  if (roll < 0.34) {
+    const coins = 12 + Math.floor(Math.random() * 16)
+    state.coins += coins
+    addPopup(state, b.x, b.y, `+${coins} 星光幣`, 'bonus', 'coin', 'island')
+    toast(state, `氣球寶箱：星光幣 +${coins}`)
+  } else if (roll < 0.72) {
+    const wood = capAdd(state, 'wood', 8 + Math.floor(Math.random() * 10))
+    const stone = capAdd(state, 'stone', 6 + Math.floor(Math.random() * 8))
+    const crops = capAdd(state, 'crops', 6 + Math.floor(Math.random() * 8))
+    state.stats.wood += wood
+    state.stats.stone += stone
+    state.stats.crops += crops
+    addPopup(state, b.x, b.y, '資源補給', 'loot', 'wood', 'island')
+    toast(state, `氣球寶箱：木頭 +${wood}、石頭 +${stone}、農作物 +${crops}`)
+  } else {
+    if (Math.random() < 0.5) state.boostWorkT = Math.max(state.boostWorkT, 30)
+    else state.boostAtkT = Math.max(state.boostAtkT, 30)
+    addPopup(state, b.x, b.y, '30秒加成', 'bonus', 'heart', 'island')
+    toast(state, '氣球寶箱：獲得 30 秒工作或攻擊加成')
+  }
+}
+
+export function productionRates(state: GameState): { wood: number; stone: number; crops: number; coins: number } {
+  const cap = resourceCap(state.islandTier)
+  let wood = 0
+  let stone = 0
+  let crops = 0
+  let coins = state.buildings.tower * 0.35
+  for (const v of state.villagers) {
+    if (v.resting) continue
+    const stats = villagerStats(state, v)
+    if (v.job === 'chop') {
+      const n = 2 + stats.gather + state.buildings.lumber + state.tech.woodlore + state.islandTier
+      wood += (n * stats.work) / 1.8
+    } else if (v.job === 'mine') {
+      const n = 2 + stats.gather + state.buildings.quarry + state.tech.mining + state.islandTier
+      stone += (n * stats.work) / 1.8
+    } else if (v.job === 'farm') {
+      const n = 2 + stats.gather + state.buildings.windmill + state.tech.harvest + state.islandTier
+      crops += (n * stats.work) / 2.4
+    } else if (v.job === 'fight') {
+      const boss = state.monsters.find((m) => m.boss)
+      const info = boss ? BOSSES[state.monsterTier] : MONSTERS[state.monsterTier >= 3 ? 'sprite' : state.monsterTier === 2 ? 'goblin' : 'slime']
+      const hp = boss ? boss.maxHp : info.hp + state.islandTier * 4 + (state.monsterTier - 1) * 8
+      const def = boss ? BOSSES[state.monsterTier].def : info.def
+      const reward = boss ? BOSSES[state.monsterTier].coins * 2 : info.coins
+      const dmg = Math.max(1, stats.atk - def)
+      const hits = Math.ceil(hp / dmg)
+      const seconds = hits * (0.7 / Math.max(0.2, stats.work))
+      coins += (reward + state.buildings.tower) / Math.max(1.2, seconds)
+    }
+  }
+  if (state.wood >= cap) wood = 0
+  if (state.stone >= cap) stone = 0
+  if (state.crops >= cap) crops = 0
+  return { wood, stone, crops, coins }
+}
+
+export function questReady(state: GameState): boolean {
+  return QUESTS.some((q) => !state.claimedQuests.includes(q.id) && state.stats[q.stat] >= q.goal)
+}
+
+export function claimQuest(state: GameState, id: string): boolean {
+  const quest = QUESTS.find((q) => q.id === id)
+  if (!quest) return false
+  if (state.claimedQuests.includes(id)) {
+    toast(state, '這個任務已經領過了')
+    return false
+  }
+  if (state.stats[quest.stat] < quest.goal) {
+    toast(state, '任務尚未完成')
+    return false
+  }
+  state.claimedQuests.push(id)
+  state.coins += quest.coins
+  if (quest.mats) {
+    for (const mat of quest.mats) {
+      const exist = state.storage.find((i) => i.defId === mat.defId)
+      if (exist) exist.qty += mat.qty
+      else state.storage.push({ uid: nextUid(state), defId: mat.defId, qty: mat.qty })
+    }
+  }
+  toast(state, `領取任務獎勵：星光幣 +${quest.coins}`)
+  return true
+}
+
+export function setAutoStore(state: GameState, on: boolean): void {
+  state.autoStoreOverflow = on
+  toast(state, on ? '背包滿時會自動存倉' : '背包滿時素材將不再自動存倉')
+}
+
+export function storeAllMaterials(state: GameState): void {
+  collectResources(state)
+}
+
+export function bossProgress(state: GameState): { kills: number; active: boolean; name: string; hp: number; maxHp: number } {
+  const boss = state.monsters.find((m) => m.boss)
+  const info = BOSSES[state.monsterTier]
+  return {
+    kills: Math.min(10, state.forestKills),
+    active: Boolean(boss),
+    name: info.name,
+    hp: boss?.hp ?? 0,
+    maxHp: boss?.maxHp ?? 1,
+  }
 }
 
 export function formatAway(seconds: number): string {

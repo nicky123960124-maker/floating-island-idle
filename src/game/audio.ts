@@ -113,7 +113,7 @@ function startBgm(): void {
   tick()
 }
 
-export function playSfx(kind: 'tap' | 'coin' | 'upgrade' | 'hit' | 'level'): void {
+export function playSfx(kind: 'tap' | 'coin' | 'upgrade' | 'hit' | 'level' | 'chime'): void {
   if (!ctx || !masterSfx || settings.sfxMute) return
   if (kind === 'tap') tone(masterSfx, 620, 0.06, 'square', 0.08)
   if (kind === 'coin') {
@@ -131,6 +131,11 @@ export function playSfx(kind: 'tap' | 'coin' | 'upgrade' | 'hit' | 'level'): voi
     tone(masterSfx, 659, 0.1, 'triangle', 0.12, 0.09)
     tone(masterSfx, 784, 0.12, 'triangle', 0.12, 0.18)
     tone(masterSfx, 1046, 0.2, 'triangle', 0.12, 0.28)
+  }
+  if (kind === 'chime') {
+    tone(masterSfx, 988, 0.12, 'sine', 0.12)
+    tone(masterSfx, 1318, 0.16, 'sine', 0.1, 0.08)
+    tone(masterSfx, 1568, 0.22, 'triangle', 0.08, 0.16)
   }
 }
 

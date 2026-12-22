@@ -7,6 +7,7 @@ import {
   JOBS,
   MAX_VILLAGERS,
   MONSTERS,
+  QUESTS,
   RARITY_NAME,
   RECIPES,
   SHOP_ITEMS,
@@ -21,21 +22,27 @@ import {
   techCost,
 } from './game/data'
 import {
+  bossProgress,
   buyShop,
-  collectResources,
+  claimQuest,
   craft,
+  createNewGame,
   depositItem,
   equipItem,
   expandIsland,
   formatAway,
   itemOf,
+  productionRates,
+  questReady,
   recipeCost,
   recruit,
   selectVillager,
   selectedVillager,
   sellItem,
+  setAutoStore,
   setJob,
   setMonsterTier,
+  storeAllMaterials,
   tapIsland,
   tick,
   unequipSlot,
@@ -52,22 +59,27 @@ import {
   type AudioSettings,
 } from './game/audio'
 import { renderScene } from './game/render'
-import { loadGame, saveGame } from './game/save'
-import type { GameState, IslandSub, Job, SceneId, Slot, TabId } from './game/types'
+import { exportSaveCode, importSaveCode, loadGame, saveGame } from './game/save'
+import type { GameState, IslandSub, Job, PopupId, SceneId, Slot } from './game/types'
 import { PixelIcon, Portrait } from './ui/PixelBits'
 import './index.css'
 
-const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'island', label: '島嶼', icon: 'island' },
-  { id: 'mine', label: '礦區', icon: 'mine' },
-  { id: 'forest', label: '森林', icon: 'forest' },
+const SCENES: { id: SceneId; label: string }[] = [
+  { id: 'island', label: '島嶼' },
+  { id: 'mine', label: '礦區' },
+  { id: 'forest', label: '森林' },
+]
+
+const DOCK: { id: PopupId; label: string; icon: string }[] = [
+  { id: 'build', label: '建築', icon: 'island' },
   { id: 'gear', label: '裝備', icon: 'sword' },
+  { id: 'quests', label: '任務', icon: 'crystal' },
   { id: 'shop', label: '商城', icon: 'shop' },
 ]
 
-function sceneForTab(tab: TabId): SceneId | null {
-  if (tab === 'island' || tab === 'mine' || tab === 'forest') return tab
-  return null
+function formatRate(n: number): string {
+  if (n <= 0) return ''
+  return `+${n >= 10 ? n.toFixed(0) : n.toFixed(1)}/s`
 }
 
 function snapshot(s: GameState): GameState {
@@ -82,6 +94,9 @@ function snapshot(s: GameState): GameState {
     particles: s.particles.map((p) => ({ ...p })),
     combatLog: [...s.combatLog],
     offline: s.offline ? { ...s.offline, mats: s.offline.mats.map((m) => ({ ...m })) } : null,
+    stats: { ...s.stats },
+    claimedQuests: [...s.claimedQuests],
+    balloon: s.balloon ? { ...s.balloon } : null,
   }
 }
 
@@ -92,9 +107,15 @@ export default function App() {
   const [state, setState] = useState<GameState>(() => snapshot(boot))
   const [audio, setAudio] = useState<AudioSettings>(() => getAudioSettings())
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [popup, setPopup] = useState<PopupId | null>(() => (
+    boot.tab === 'gear' ? 'gear' : boot.tab === 'shop' ? 'shop' : boot.tab === 'quests' ? 'quests' : null
+  ))
+  const [saveCode, setSaveCode] = useState('')
+  const [importCode, setImportCode] = useState('')
+  const [resetStep, setResetStep] = useState(0)
   const seenPop = useRef(new Set<string>())
   const sync = () => setState(snapshot(gameRef.current))
-  const scene = sceneForTab(state.tab)
+  const scene = state.scene
 
   useEffect(() => {
     let raf = 0
@@ -105,12 +126,11 @@ export default function App() {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
       tick(game, dt)
-      const currentScene = sceneForTab(game.tab)
       const canvas = canvasRef.current
       const ctx = canvas?.getContext('2d')
-      if (canvas && ctx && currentScene) {
+      if (canvas && ctx) {
         ctx.imageSmoothingEnabled = false
-        renderScene(ctx, game, currentScene, now / 1000)
+        renderScene(ctx, game, game.scene, now / 1000)
       }
       ui += dt
       if (ui >= 0.1) {
@@ -119,7 +139,7 @@ export default function App() {
         for (const p of snap.popups) {
           if (seenPop.current.has(p.id)) continue
           seenPop.current.add(p.id)
-          if (p.kind === 'loot' || p.kind === 'bonus') playSfx('coin')
+          if (p.kind === 'loot' || p.kind === 'bonus') playSfx(p.text.includes('氣球') || p.text.includes('資源補給') || p.text.includes('30秒') ? 'chime' : 'coin')
           if (p.kind === 'level') playSfx('level')
           if (p.kind === 'dmg') playSfx('hit')
         }
@@ -162,19 +182,50 @@ export default function App() {
 
   const onCanvasTap = (ev: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
-    const currentScene = sceneForTab(gameRef.current.tab)
-    if (!canvas || !currentScene) return
+    if (!canvas) return
     const rect = canvas.getBoundingClientRect()
     const x = ((ev.clientX - rect.left) / rect.width) * canvas.width
     const y = ((ev.clientY - rect.top) / rect.height) * canvas.height
     void unlockAudio()
-    act((s) => tapIsland(s, x, y, currentScene))
+    const before = gameRef.current.stats.balloons
+    act((s) => tapIsland(s, x, y, s.scene))
+    if (gameRef.current.stats.balloons > before) playSfx('chime')
+  }
+
+  const togglePopup = (id: PopupId) => {
+    void unlockAudio()
+    playSfx('tap')
+    setPopup((cur) => (cur === id ? null : id))
   }
 
   const v = selectedVillager(state)
   const stats = villagerStats(state, v)
   const cap = resourceCap(state.islandTier)
   const popCap = cottageCap(state.buildings.cottage)
+  const rates = productionRates(state)
+  const boss = bossProgress(state)
+  const ready = questReady(state)
+
+  const replaceGame = (next: GameState) => {
+    gameRef.current = next
+    saveGame(next)
+    sync()
+  }
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const w = window as Window & { __island?: { state: () => GameState; apply: (fn: (s: GameState) => void) => void } }
+    w.__island = {
+      state: () => gameRef.current,
+      apply: (fn) => {
+        fn(gameRef.current)
+        sync()
+      },
+    }
+    return () => {
+      delete w.__island
+    }
+  }, [])
 
   return (
     <div
@@ -182,31 +233,37 @@ export default function App() {
       data-lowkey={state.lowKey ? '1' : '0'}
       onPointerDown={() => { void unlockAudio() }}
     >
+      <div className="stage">
+        <canvas
+          ref={canvasRef}
+          className="pixel scene"
+          width={CANVAS_W}
+          height={CANVAS_H}
+          data-testid="scene-canvas"
+          onPointerDown={onCanvasTap}
+        />
+        <div className="pop-layer">
+          {state.popups
+            .filter((p) => p.scene === scene)
+            .map((p) => (
+              <div
+                key={p.id}
+                className={`pop ${p.kind}`}
+                style={{ left: `${(p.x / CANVAS_W) * 100}%`, top: `${(p.y / CANVAS_H) * 100}%` }}
+              >
+                {p.icon && <PixelIcon icon={p.icon} size={12} />}
+                <span>{p.text}</span>
+              </div>
+            ))}
+        </div>
+      </div>
+
       <header className="hud">
-        <div className="res" data-testid="res-wood" title="木頭">
-          <PixelIcon icon="wood" size={18} />
-          <span>{Math.floor(state.wood)}</span>
-        </div>
-        <div className="res" data-testid="res-stone" title="石頭">
-          <PixelIcon icon="stone" size={18} />
-          <span>{Math.floor(state.stone)}</span>
-        </div>
-        <div className="res" data-testid="res-crops" title="農作物">
-          <PixelIcon icon="crop" size={18} />
-          <span>{Math.floor(state.crops)}</span>
-        </div>
-        <div className="res" data-testid="res-coins" title="星光幣">
-          <PixelIcon icon="coin" size={18} />
-          <span>{Math.floor(state.coins)}</span>
-        </div>
-        <button
-          className="moon"
-          data-testid="moon-toggle"
-          aria-label="低調模式"
-          onClick={() => act((s) => { s.lowKey = !s.lowKey })}
-        >
-          ☾
-        </button>
+        <HudRes id="wood" icon="wood" value={state.wood} cap={cap} rate={rates.wood} />
+        <HudRes id="stone" icon="stone" value={state.stone} cap={cap} rate={rates.stone} />
+        <HudRes id="crops" icon="crop" value={state.crops} cap={cap} rate={rates.crops} />
+        <HudRes id="coins" icon="coin" value={state.coins} rate={rates.coins} />
+        <button className="moon" data-testid="moon-toggle" aria-label="低調模式" onClick={() => act((s) => { s.lowKey = !s.lowKey })}>☾</button>
         <button
           className="moon"
           data-testid="settings-open"
@@ -214,6 +271,8 @@ export default function App() {
           onClick={() => {
             void unlockAudio()
             playSfx('tap')
+            setSaveCode(exportSaveCode(gameRef.current))
+            setResetStep(0)
             setSettingsOpen(true)
           }}
         >
@@ -221,66 +280,94 @@ export default function App() {
         </button>
       </header>
 
-      {scene && (
-        <div className="stage">
-          <canvas
-            ref={canvasRef}
-            className="pixel scene"
-            width={CANVAS_W}
-            height={CANVAS_H}
-            data-testid="scene-canvas"
-            onPointerDown={onCanvasTap}
-          />
-          <div className="pop-layer">
-            {state.popups
-              .filter((p) => p.scene === scene)
-              .map((p) => (
-                <div
-                  key={p.id}
-                  className={`pop ${p.kind}`}
-                  style={{ left: `${(p.x / CANVAS_W) * 100}%`, top: `${(p.y / CANVAS_H) * 100}%` }}
-                >
-                  {p.icon && <PixelIcon icon={p.icon} size={12} />}
-                  <span>{p.text}</span>
-                </div>
-              ))}
-          </div>
-          <div className="scene-tag">
-            {scene === 'island'
-              ? state.villagers.some((vil) => vil.resting)
-                ? '浮空小島 · 有人在營火休息'
-                : '浮空小島'
-              : scene === 'mine'
-                ? '礦區'
-                : '森林怪物區'}
-          </div>
+      <div className="scene-pills">
+        {SCENES.map((s) => (
+          <button
+            key={s.id}
+            className={state.scene === s.id ? 'on' : ''}
+            data-testid={`tab-${s.id}`}
+            onClick={() => act((g) => { g.scene = s.id; g.tab = s.id })}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {scene === 'forest' && boss.active && (
+        <div className="boss-bar" data-testid="boss-hp">
+          <strong>{boss.name}</strong>
+          <div className="bar hp"><i style={{ width: `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%` }} /></div>
+          <small>{Math.ceil(boss.hp)}/{boss.maxHp}</small>
         </div>
       )}
 
-      <main className="panel">
-        {state.tab === 'island' && <IslandPanel state={state} act={act} />}
-        {state.tab === 'mine' && <MinePanel state={state} act={act} />}
-        {state.tab === 'forest' && <ForestPanel state={state} act={act} />}
-        {state.tab === 'gear' && (
-          <GearPanel state={state} v={v} stats={stats} act={act} />
-        )}
-        {state.tab === 'shop' && <ShopPanel state={state} act={act} popCap={popCap} />}
-        <p className="cap-hint">倉庫上限 {cap} · 村民 {state.villagers.length}/{Math.min(MAX_VILLAGERS, popCap)}</p>
-      </main>
+      <div className="scene-tag">
+        {scene === 'island'
+          ? state.villagers.some((vil) => vil.resting) ? '浮空小島 · 休息中' : '浮空小島'
+          : scene === 'mine'
+            ? '礦區'
+            : boss.active ? '森林 · 頭目出現！' : `森林 · 距頭目 ${boss.kills}/10`}
+      </div>
 
-      <nav className="tabs">
-        {TABS.map((t) => (
+      <div className="villager-strip">
+        {state.villagers.map((vil) => {
+          const vs = villagerStats(state, vil)
+          return (
+            <button
+              key={vil.id}
+              className="villi"
+              data-testid={`mini-${vil.id}`}
+              onClick={() => {
+                act((s) => selectVillager(s, vil.id))
+                setPopup('gear')
+              }}
+            >
+              <Portrait look={vil.look} size={18} />
+              <span>{vil.name}</span>
+              <i style={{ width: `${Math.max(8, (vil.hp / vs.maxHp) * 100)}%` }} />
+            </button>
+          )
+        })}
+      </div>
+
+      <nav className="dock">
+        {DOCK.map((d) => (
           <button
-            key={t.id}
-            className={state.tab === t.id ? 'on' : ''}
-            data-testid={`tab-${t.id}`}
-            onClick={() => act((s) => { s.tab = t.id })}
+            key={d.id}
+            className={popup === d.id ? 'on' : ''}
+            data-testid={`dock-${d.id}`}
+            onClick={() => togglePopup(d.id)}
           >
-            <PixelIcon icon={t.icon} size={18} />
-            <span>{t.label}</span>
+            <PixelIcon icon={d.icon} size={18} />
+            <span>{d.label}</span>
+            {d.id === 'quests' && ready && <b className="dot" data-testid="quest-dot" />}
           </button>
         ))}
       </nav>
+
+      {popup && (
+        <div className="sheet-back" data-testid="sheet-back" onClick={() => setPopup(null)}>
+          <section className="sheet" data-testid={`sheet-${popup}`} onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head">
+              <strong>{popup === 'build' ? '建築' : popup === 'gear' ? '裝備' : popup === 'quests' ? '任務' : '商城'}</strong>
+              <button className="chip" data-testid="sheet-close" onClick={() => setPopup(null)}>✕</button>
+            </div>
+            <div className="sheet-body">
+              {popup === 'build' && (
+                <>
+                  <IslandPanel state={state} act={act} />
+                  {state.scene === 'mine' && <MinePanel state={state} act={act} />}
+                  {state.scene === 'forest' && <ForestPanel state={state} act={act} />}
+                </>
+              )}
+              {popup === 'gear' && <GearPanel state={state} v={v} stats={stats} act={act} />}
+              {popup === 'quests' && <QuestPanel state={state} act={act} />}
+              {popup === 'shop' && <ShopPanel state={state} act={act} popCap={popCap} />}
+              <p className="cap-hint">倉庫上限 {cap} · 村民 {state.villagers.length}/{Math.min(MAX_VILLAGERS, popCap)}</p>
+            </div>
+          </section>
+        </div>
+      )}
 
       {state.toast && <div className="toast" data-testid="toast">{state.toast}</div>}
 
@@ -290,48 +377,71 @@ export default function App() {
             <h2>設定</h2>
             <label className="set-row">
               <span>背景音樂音量 {Math.round(audio.bgm * 100)}%</span>
-              <input
-                data-testid="bgm-slider"
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(audio.bgm * 100)}
-                onChange={(e) => updateAudio({ ...audio, bgm: Number(e.target.value) / 100 })}
-              />
+              <input data-testid="bgm-slider" type="range" min={0} max={100} value={Math.round(audio.bgm * 100)} onChange={(e) => updateAudio({ ...audio, bgm: Number(e.target.value) / 100 })} />
             </label>
-            <button
-              className="chip"
-              data-testid="bgm-mute"
-              onClick={() => updateAudio({ ...audio, bgmMute: !audio.bgmMute })}
-            >
+            <button className="chip" data-testid="bgm-mute" onClick={() => updateAudio({ ...audio, bgmMute: !audio.bgmMute })}>
               {audio.bgmMute ? '取消靜音音樂' : '靜音音樂'}
             </button>
             <label className="set-row">
               <span>遊戲音效音量 {Math.round(audio.sfx * 100)}%</span>
-              <input
-                data-testid="sfx-slider"
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(audio.sfx * 100)}
-                onChange={(e) => updateAudio({ ...audio, sfx: Number(e.target.value) / 100 })}
-              />
+              <input data-testid="sfx-slider" type="range" min={0} max={100} value={Math.round(audio.sfx * 100)} onChange={(e) => updateAudio({ ...audio, sfx: Number(e.target.value) / 100 })} />
+            </label>
+            <button className="chip" data-testid="sfx-mute" onClick={() => updateAudio({ ...audio, sfxMute: !audio.sfxMute })}>
+              {audio.sfxMute ? '取消靜音音效' : '靜音音效'}
+            </button>
+            <button className="chip" data-testid="settings-lowkey" onClick={() => act((s) => { s.lowKey = !s.lowKey })}>
+              低調模式：{state.lowKey ? '開' : '關'}
+            </button>
+            <button className="chip" data-testid="settings-autostore" onClick={() => act((s) => setAutoStore(s, !s.autoStoreOverflow))}>
+              背包滿自動存倉：{state.autoStoreOverflow ? '開' : '關'}
+            </button>
+            <label className="set-row">
+              <span>匯出存檔碼</span>
+              <textarea data-testid="export-code" readOnly value={saveCode} rows={3} />
             </label>
             <button
               className="chip"
-              data-testid="sfx-mute"
-              onClick={() => updateAudio({ ...audio, sfxMute: !audio.sfxMute })}
+              data-testid="copy-save"
+              onClick={() => {
+                const code = exportSaveCode(gameRef.current)
+                setSaveCode(code)
+                void navigator.clipboard?.writeText(code)
+                gameRef.current.toast = '存檔碼已複製'
+                gameRef.current.toastT = 2
+                sync()
+              }}
             >
-              {audio.sfxMute ? '取消靜音音效' : '靜音音效'}
+              複製存檔碼
             </button>
+            <label className="set-row">
+              <span>匯入存檔碼</span>
+              <textarea data-testid="import-code" value={importCode} rows={3} onChange={(e) => setImportCode(e.target.value)} />
+            </label>
             <button
               className="chip"
-              data-testid="settings-lowkey"
-              onClick={() => act((s) => { s.lowKey = !s.lowKey })}
+              data-testid="import-save"
+              onClick={() => {
+                try {
+                  replaceGame(importSaveCode(importCode))
+                  setSettingsOpen(false)
+                } catch {
+                  gameRef.current.toast = '存檔碼無效'
+                  gameRef.current.toastT = 2
+                  sync()
+                }
+              }}
             >
-              低調模式：{state.lowKey ? '開' : '關'}
+              匯入存檔
             </button>
-            <button className="btn" data-testid="settings-close" onClick={() => setSettingsOpen(false)}>關閉</button>
+            {resetStep === 0 ? (
+              <button className="chip" data-testid="reset-save" onClick={() => setResetStep(1)}>重置進度</button>
+            ) : (
+              <div className="jobrow">
+                <button className="btn" data-testid="reset-confirm" onClick={() => { replaceGame(createNewGame()); setResetStep(0); setSettingsOpen(false) }}>確認重置</button>
+                <button className="chip" onClick={() => setResetStep(0)}>取消</button>
+              </div>
+            )}
+            <button className="btn" data-testid="settings-close" onClick={() => { setSettingsOpen(false); setResetStep(0) }}>關閉</button>
           </div>
         </div>
       )}
@@ -355,6 +465,63 @@ export default function App() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function HudRes({
+  id,
+  icon,
+  value,
+  cap,
+  rate,
+}: {
+  id: string
+  icon: string
+  value: number
+  cap?: number
+  rate: number
+}) {
+  const ratio = cap ? value / cap : 0
+  const hot = cap ? ratio >= 0.9 : false
+  return (
+    <div className={`res ${hot ? 'hot' : ''} ${cap && value >= cap ? 'full' : ''}`} data-testid={`res-${id}`} title={id}>
+      <PixelIcon icon={icon} size={16} />
+      <span>{cap ? `${Math.floor(value)}/${cap}` : Math.floor(value)}</span>
+      {cap && <i className="fill" style={{ width: `${Math.min(100, ratio * 100)}%` }} />}
+      {rate > 0 && <small>{formatRate(rate)}</small>}
+    </div>
+  )
+}
+
+function QuestPanel({ state, act }: { state: GameState; act: (fn: (s: GameState) => void) => void }) {
+  return (
+    <div className="list" data-testid="quest-list">
+      {QUESTS.map((q) => {
+        const progress = Math.min(q.goal, state.stats[q.stat])
+        const claimed = state.claimedQuests.includes(q.id)
+        const done = progress >= q.goal
+        return (
+          <article key={q.id} className="rowcard">
+            <div>
+              <strong>{q.name}</strong>
+              <p>{q.desc} {progress}/{q.goal}</p>
+              <div className="bar"><i style={{ width: `${(progress / q.goal) * 100}%` }} /></div>
+              <small>星光幣 {q.coins}{q.mats ? q.mats.map((m) => ` · ${ITEMS[m.defId].name}×${m.qty}`).join('') : ''}</small>
+            </div>
+            <button
+              className="btn"
+              data-testid={`claim-${q.id}`}
+              disabled={!done || claimed}
+              onClick={() => act((s) => {
+                if (claimQuest(s, q.id)) playSfx('level')
+              })}
+            >
+              {claimed ? '已領' : '領取'}
+            </button>
+          </article>
+        )
+      })}
     </div>
   )
 }
@@ -436,6 +603,10 @@ function IslandPanel({ state, act }: { state: GameState; act: (fn: (s: GameState
             <div>
               <strong>小島第 {state.islandTier + 1} 階</strong>
               <p>擴島會加大浮島、提高倉庫上限，並長出更多樹木與礦脈。</p>
+              <p data-testid="expand-cap">
+                資源上限 {resourceCap(state.islandTier)}
+                {state.islandTier < 3 ? ` → ${resourceCap(state.islandTier + 1)}` : ''}
+              </p>
               {state.islandTier < 3 ? (
                 <small>
                   木頭 {expandCost(state.islandTier).wood} · 石頭 {expandCost(state.islandTier).stone} · 星光幣 {expandCost(state.islandTier).coins}
@@ -618,8 +789,18 @@ function GearPanel({
       {state.gearSub === 'pack' && (
         <div>
           <div className="toolbar">
-            <button className="btn" data-testid="collect-mats" onClick={() => act((s) => collectResources(s))}>一鍵收資源</button>
-            <small>背包 {v.backpack.length}/{backpackSize(state.tech.backpack)}</small>
+            <button className="btn" data-testid="store-all" onClick={() => act((s) => storeAllMaterials(s))}>素材全部存倉</button>
+            <small data-testid="bag-cap">個人背包 {v.backpack.length}/{backpackSize(state.tech.backpack)}</small>
+          </div>
+          <div className="toolbar">
+            <button
+              className="chip"
+              data-testid="autostore-toggle"
+              onClick={() => act((s) => setAutoStore(s, !s.autoStoreOverflow))}
+            >
+              背包滿自動存倉：{state.autoStoreOverflow ? '開' : '關'}
+            </button>
+            <small data-testid="warehouse-count">島嶼倉庫 {state.storage.length} 件</small>
           </div>
           <div className="bag" data-testid="backpack">
             {v.backpack.length === 0 && <p className="lead">背包是空的。打怪會掉落史萊姆凝膠、哥布林獠牙、星塵結晶。</p>}
